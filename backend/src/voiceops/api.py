@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from voiceops.agent import ModelDown, answer
 from voiceops.auth import Customer, get_staff, log_in
 from voiceops.db import create_tables, pool
+from voiceops.limits import limit_chat, limit_login
 from voiceops.store import StoreError, close_case, list_cases
 from voiceops.tools import run_tool
 
@@ -47,7 +48,8 @@ class Login(BaseModel):
 
 
 @app.post("/login")
-def login(details: Login):
+def login(details: Login, request: Request):
+    limit_login(request, details.username)
     return {"token": log_in(details.username, details.password)}
 
 
@@ -65,7 +67,7 @@ class Chat(BaseModel):
     messages: Annotated[list[Message], Field(min_length=1, max_length=30)]
 
 
-@app.post("/chat")
+@app.post("/chat", dependencies=[Depends(limit_chat)])
 def chat(chat: Chat, customer: Customer):
     return answer(customer["id"], [message.model_dump() for message in chat.messages])
 

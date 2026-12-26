@@ -92,7 +92,8 @@ python prepare_training_data_v2.py
 - [x] Fine-tune, and compare with simpler options
 - [x] Store backend with login (FastAPI, Postgres)
 - [ ] Final test on the locked questions, with a larger model for comparison
-- [ ] Rate limits, caching and a queue (Redis), monitoring
+- [x] Request limits (Redis)
+- [ ] Queue, monitoring
 - [ ] Serve the model on a GPU, make it smaller, and load test it
 - [ ] Voice
 

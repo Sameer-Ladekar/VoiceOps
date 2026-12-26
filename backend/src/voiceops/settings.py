@@ -9,6 +9,9 @@ class Settings(BaseSettings):
     database_url: str
     auth_secret: str = Field(min_length=32)     # signs the login tokens
     login_hours: int = 12
+    redis_url: str
+    chats_per_minute: int = 20      # for one customer
+    logins_per_minute: int = 5      # for one username
     return_days: int = 30       # a customer can return an item for this many days after delivery
     extension_days: int = 7     # extra days to pay a subscription bill
 

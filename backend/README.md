@@ -9,6 +9,7 @@ A small practice store: customers, orders, refunds and subscription bills. The A
 | `tools.py` | Checks a tool call before it runs. A call with an unknown tool, or an empty or extra detail, is refused |
 | `agent.py` | Sends the chat to the fine-tuned model, checks its choice and runs the tool |
 | `auth.py` | Login: password check, signed tokens, and who is staff |
+| `limits.py` | Request limits, counted in Redis |
 | `api.py` | The web API: `/login`, `/chat`, `/tools/{name}` and `/staff/cases` |
 | `db.py`, `settings.py` | Database connection and settings |
 | `seed.py` | Adds made-up customers and orders |
@@ -26,6 +27,12 @@ A small practice store: customers, orders, refunds and subscription bills. The A
 - Every tool looks for the order under the logged-in customer. Their id comes from the token, never from the model. So even if the model or the customer gives another person's correct details, nothing happens.
 - Only staff can see and close cases.
 
+## Limits
+
+- 20 chat messages a minute for one customer, and 5 login tries a minute for one username from one address. After that the answer is `429` and says how long to wait.
+- The count is in Redis, so it stays right when several copies of the API run at once.
+- If Redis is down, the store keeps working without limits and writes a warning to the log.
+
 ## Why an order can't be refunded twice
 
 1. `FOR UPDATE` locks the order, so a second request waits for the first one.
@@ -36,7 +43,7 @@ One test sends 20 return requests at the same moment and checks that there is ex
 
 ## Run it
 
-Copy `.env.example` to `.env` and fill in two Postgres databases and a secret for the login tokens. Then:
+Copy `.env.example` to `.env` and fill in two Postgres databases, a Redis address and a secret for the login tokens. Then:
 
 ```
 uv sync

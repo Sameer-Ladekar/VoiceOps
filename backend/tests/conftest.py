@@ -1,5 +1,6 @@
 """Set up the test database. The tests delete all data, so they never use DATABASE_URL."""
 import os
+import uuid
 
 import pytest
 from dotenv import load_dotenv
@@ -14,6 +15,7 @@ os.environ["AUTH_SECRET"] = "only-for-the-tests-" * 3
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from voiceops import limits  # noqa: E402
 from voiceops.api import app  # noqa: E402
 from voiceops.auth import hash_password  # noqa: E402
 from voiceops.db import create_tables, drop_tables, pool  # noqa: E402
@@ -36,6 +38,12 @@ def fresh_data(client):
     with pool.connection() as conn:
         conn.execute("TRUNCATE cases, subscriptions, refunds, orders, customers RESTART IDENTITY")
         seed(conn, PASSWORD_HASH)
+
+
+@pytest.fixture(autouse=True)
+def fresh_limits(monkeypatch):
+    """Every test counts under its own name, so it starts at zero. Redis deletes the counts after a minute."""
+    monkeypatch.setattr(limits, "PREFIX", f"test:{uuid.uuid4()}")
 
 
 @pytest.fixture(scope="session")

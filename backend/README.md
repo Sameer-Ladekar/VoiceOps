@@ -7,6 +7,7 @@ A small practice store: customers, orders, refunds and subscription bills. The A
 | `schema.sql` | The tables and their rules |
 | `store.py` | The store's rules, one function for each of the 8 tools |
 | `tools.py` | Checks a tool call before it runs. A call with an unknown tool, or an empty or extra detail, is refused |
+| `worker.py` | Pays the refunds in the background |
 | `agent.py` | Sends the chat to the fine-tuned model, checks its choice and runs the tool |
 | `auth.py` | Login: password check, signed tokens, and who is staff |
 | `limits.py` | Request limits, counted in Redis |
@@ -26,7 +27,7 @@ A small practice store: customers, orders, refunds and subscription bills. The A
 
 ## Who can do what
 
-- A customer logs in and gets a signed token (JWT) that ends after 12 hours. Passwords are stored only as scrypt hashes.
+- A customer logs in with a username or email and gets a signed token (JWT) that ends after 12 hours. Passwords are stored only as scrypt hashes.
 - Every tool looks for the order under the logged-in customer. Their id comes from the token, never from the model. So even if the model or the customer gives another person's correct details, nothing happens.
 - Only staff can see and close cases.
 
@@ -70,6 +71,16 @@ The log never holds what the customer wrote.
 
 One test sends 20 return requests at the same moment and checks that there is exactly one refund. Without the lock, that test fails.
 
+## Paying refunds in the background
+
+1. `start_return` saves the refund and a job in one transaction, and the customer gets an answer right away.
+2. A separate program, the worker, takes the job and pays the refund. The status goes from `requested` to `paid`. The payment is only pretend.
+3. If the payment fails, it waits 10, 20, 40 and then 80 seconds between tries. After 5 failed tries, the staff get a case.
+
+Several workers can run at once: `FOR UPDATE SKIP LOCKED` gives each one a different job. If a worker crashes, its job becomes free again.
+
+The jobs are in Postgres and not in Redis, because then a refund and its job are saved together or not at all.
+
 ## Run it
 
 Copy `.env.example` to `.env` and fill in two Postgres databases, a Redis address and a secret for the login tokens. Then:
@@ -80,12 +91,18 @@ uv run python -m voiceops.seed
 uv run uvicorn voiceops.api:app --reload
 ```
 
+To pay the refunds, run the worker in a second terminal. Stop it with Ctrl+C when you are done, because it keeps a free cloud database awake:
+
+```
+uv run python -m voiceops.worker
+```
+
 The chat also needs a model server on port 8080, such as llama.cpp with the small model from `notebooks/05_make_small.ipynb`:
 
 ```
 llama-server -m voiceops-q4.gguf -c 4096 -np 1 --port 8080
 ```
 
-Open http://localhost:8000 and log in with `asha01` and `practice-store`. `staff1` has the same password. All endpoints are listed at http://localhost:8000/docs.
+Open http://localhost:8000 and log in with `asha01` (or `asha@example.com`) and `practice-store`. `staff1` has the same password. All endpoints are listed at http://localhost:8000/docs.
 
 The made-up data can be reset with `uv run python -m voiceops.seed --reset`. Run the tests with `uv run pytest`.

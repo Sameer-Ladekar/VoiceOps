@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     model_line: int = 16            # chats that may wait for a free slot
     model_line_seconds: float = 10  # longest wait in that line
 
+    job_tries: int = 5              # after this many failed tries, the staff get a case
+    job_wait_seconds: float = 10    # wait after the first failed try. It doubles each time
+    worker_sleep_seconds: float = 5  # how often the worker looks for new jobs
+
     voice_model: str = "base.en"    # the Whisper model that writes down what a customer says
 
 

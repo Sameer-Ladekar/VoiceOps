@@ -24,4 +24,4 @@ def create_tables():
 def drop_tables():
     """Delete everything. Only for the practice data and the tests."""
     with pool.connection() as conn:
-        conn.execute("DROP TABLE IF EXISTS chat_log, cases, subscriptions, refunds, orders, customers")
+        conn.execute("DROP TABLE IF EXISTS chat_log, jobs, cases, subscriptions, refunds, orders, customers")

@@ -81,6 +81,8 @@ def start_return(customer_id, username, email, order_id):
             (order_id, order["amount_paise"]),
         ).fetchone()
         conn.execute("UPDATE orders SET status = 'returned' WHERE id = %s", (order_id,))
+        # Saved in the same transaction, so there is never a refund without a job to pay it
+        conn.execute("INSERT INTO jobs (refund_id) VALUES (%s)", (refund["id"],))
         return show_refund(refund)
 
 

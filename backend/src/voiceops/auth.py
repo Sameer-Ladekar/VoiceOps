@@ -36,12 +36,14 @@ NO_CUSTOMER = hash_password("nobody has this password")
 # ---------- Tokens ----------
 
 def log_in(username, password):
+    """The customer can type a username or an email. Only an email has an @."""
+    column = "email" if "@" in username else "username"
     with pool.connection() as conn:
-        customer = conn.execute("SELECT * FROM customers WHERE lower(username) = lower(%s)", (username,)).fetchone()
+        customer = conn.execute(f"SELECT * FROM customers WHERE lower({column}) = lower(%s)", (username,)).fetchone()
     # An unknown username does the same slow work, so the time taken doesn't show which usernames exist
     right = is_right_password(password, customer["password_hash"] if customer else NO_CUSTOMER)
     if not customer or not right:
-        raise HTTPException(401, "Wrong username or password.")
+        raise HTTPException(401, "Wrong username, email or password.")
     expires = datetime.now(timezone.utc) + timedelta(hours=settings.login_hours)
     return jwt.encode({"sub": str(customer["id"]), "exp": expires}, settings.auth_secret, algorithm="HS256")
 

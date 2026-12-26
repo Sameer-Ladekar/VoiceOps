@@ -80,6 +80,28 @@ This is a trade, not a pure gain: it uses tools more often when it should, and a
 
 A separate test set stays locked until the end.
 
+## Architecture
+
+```mermaid
+flowchart TD
+    customer([Customer]) -->|types or speaks| page[Chat page]
+    page -->|recording| whisper[Whisper writes it down]
+    whisper -->|text to check before sending| page
+    page -->|message + login token| api[FastAPI]
+    api -->|count messages| redis[(Redis: request limits)]
+    api --> line[Waiting line: 4 chats at once, 16 waiting]
+    line --> model[Fine-tuned 1.5B model]
+    model -->|ask or refuse| reply[Reply to the customer]
+    model -->|call| checks{Did the customer give every detail?}
+    checks -->|no| reply
+    checks -->|yes| rules[Store rules in Python]
+    rules --> db[(Postgres: orders, refunds, jobs, cases, chat log)]
+    worker[Worker: pays the refunds in the background] --> db
+    rules --> reply
+```
+
+The model only suggests an action. Plain code checks it, and the logged-in customer's id comes from the login token, so the model can never touch another customer's order.
+
 ## How it works
 
 1. `data/prepare_support_data.py` turns real store chats into call, ask and refuse examples by rules.
@@ -89,7 +111,9 @@ A separate test set stays locked until the end.
 5. `notebooks/03_simpler_options.ipynb` compares it with a word-count classifier and a careful prompt.
 6. `notebooks/04_fix_weak_spot.ipynb` builds the second training set (also in `data/prepare_training_data_v2.py`) and trains the final model.
 7. `notebooks/05_make_small.ipynb` shrinks the final model from 3.09 GB to 0.99 GB, so it can run on a normal laptop.
-8. `backend/` is the practice store that the model acts on. It checks every call before anything changes. See [its README](backend/README.md).
+8. `notebooks/06_final_test.ipynb` scores the final model once on locked questions, next to a model almost 5 times bigger.
+9. `notebooks/07_serve_and_load_test.ipynb` serves the model with vLLM on a GPU and measures how many customers it can handle at once.
+10. `backend/` is the practice store that the model acts on. It checks every call before anything changes. See [its README](backend/README.md).
 
 The model is `Qwen/Qwen2.5-1.5B-Instruct`. The notebooks run on Kaggle's free GPU (T4).
 
@@ -110,6 +134,7 @@ python prepare_training_data_v2.py
 - [x] Request limits (Redis)
 - [x] Waiting line and monitoring
 - [ ] Serve the model on a GPU, make it smaller, and load test it
+- [x] Background jobs that pay the refunds
 - [x] Simple chat page
 - [x] Voice: speak, check the text, hear the answer
 

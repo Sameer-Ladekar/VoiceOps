@@ -36,7 +36,7 @@ def client():
 @pytest.fixture(autouse=True)
 def fresh_data(client):
     with pool.connection() as conn:
-        conn.execute("TRUNCATE chat_log, cases, subscriptions, refunds, orders, customers RESTART IDENTITY")
+        conn.execute("TRUNCATE chat_log, jobs, cases, subscriptions, refunds, orders, customers RESTART IDENTITY")
         seed(conn, PASSWORD_HASH)
 
 

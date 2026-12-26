@@ -29,6 +29,16 @@ CREATE TABLE IF NOT EXISTS refunds (
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Work for the background worker: paying the refunds
+CREATE TABLE IF NOT EXISTS jobs (
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    refund_id  BIGINT NOT NULL UNIQUE REFERENCES refunds(id),   -- one job for each refund
+    status     TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'done', 'failed')),
+    tries      INTEGER NOT NULL DEFAULT 0,
+    run_at     TIMESTAMPTZ NOT NULL DEFAULT now()               -- not before this time
+);
+CREATE INDEX IF NOT EXISTS jobs_waiting ON jobs (run_at) WHERE status = 'waiting';
+
 -- Some orders are subscriptions with a bill
 CREATE TABLE IF NOT EXISTS subscriptions (
     order_id          TEXT PRIMARY KEY REFERENCES orders(id),
@@ -41,7 +51,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
 CREATE TABLE IF NOT EXISTS cases (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     order_id    TEXT NOT NULL REFERENCES orders(id),
-    kind        TEXT NOT NULL CHECK (kind IN ('missing_package', 'disputed_charge', 'price_match')),
+    kind        TEXT NOT NULL CHECK (kind IN ('missing_package', 'disputed_charge', 'price_match', 'failed_refund')),
     status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (order_id, kind)

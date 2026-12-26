@@ -1,0 +1,13 @@
+# Data files are created by the scripts in data/, so they are not committed
+*.jsonl
+*.csv
+*.zip
+
+# Trained model files are too big for git
+adapter/
+
+# Python
+__pycache__/
+.venv/
+.ipynb_checkpoints/
+.env

@@ -12,6 +12,7 @@ A small practice store: customers, orders, refunds and subscription bills. The A
 | `limits.py` | Request limits, counted in Redis |
 | `monitor.py` | Records the outcome and time of every chat, and adds them up for the staff |
 | `api.py` | The web API: `/login`, `/chat`, `/tools/{name}`, `/staff/cases` and `/staff/stats` |
+| `chat.html` | The chat page: log in and talk to the agent |
 | `db.py`, `settings.py` | Database connection and settings |
 | `seed.py` | Adds made-up customers and orders |
 
@@ -71,6 +72,12 @@ uv run python -m voiceops.seed
 uv run uvicorn voiceops.api:app --reload
 ```
 
-Open http://localhost:8000/docs. Use `POST /login` with `asha01` and `practice-store`, then paste the token under **Authorize**. `staff1` has the same password.
+The chat also needs a model server on port 8080, such as llama.cpp with the small model from `notebooks/05_make_small.ipynb`:
+
+```
+llama-server -m voiceops-q4.gguf -c 4096 -np 1 --port 8080
+```
+
+Open http://localhost:8000 and log in with `asha01` and `practice-store`. `staff1` has the same password. All endpoints are listed at http://localhost:8000/docs.
 
 The made-up data can be reset with `uv run python -m voiceops.seed --reset`. Run the tests with `uv run pytest`.

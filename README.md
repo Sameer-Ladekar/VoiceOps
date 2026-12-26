@@ -74,7 +74,8 @@ A separate test set stays locked until the end.
 4. `notebooks/02_fine_tune.ipynb` trains it with LoRA and scores it again.
 5. `notebooks/03_simpler_options.ipynb` compares it with a word-count classifier and a careful prompt.
 6. `notebooks/04_fix_weak_spot.ipynb` builds the second training set (also in `data/prepare_training_data_v2.py`) and trains the final model.
-7. `backend/` is the practice store that the model acts on. It checks every call before anything changes. See [its README](backend/README.md).
+7. `notebooks/05_make_small.ipynb` shrinks the final model from 3.09 GB to 0.99 GB, so it can run on a normal laptop.
+8. `backend/` is the practice store that the model acts on. It checks every call before anything changes. See [its README](backend/README.md).
 
 The model is `Qwen/Qwen2.5-1.5B-Instruct`. The notebooks run on Kaggle's free GPU (T4).
 
@@ -95,6 +96,7 @@ python prepare_training_data_v2.py
 - [x] Request limits (Redis)
 - [x] Waiting line and monitoring
 - [ ] Serve the model on a GPU, make it smaller, and load test it
+- [x] Simple chat page
 - [ ] Voice
 
 ## Data and licences

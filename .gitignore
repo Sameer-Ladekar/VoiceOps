@@ -5,11 +5,10 @@
 
 # Trained model files are too big for git
 adapter/
+*.gguf
 
 # Python
 __pycache__/
 .venv/
 .ipynb_checkpoints/
 .env
-
-*.gguf

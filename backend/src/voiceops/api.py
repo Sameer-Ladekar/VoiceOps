@@ -1,9 +1,10 @@
 """The web API of the store."""
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from voiceops.agent import ModelBusy, ModelDown, answer
@@ -40,6 +41,11 @@ def model_down(request: Request, error: ModelDown):
 def model_busy(request: Request, error: ModelBusy):
     return JSONResponse(status_code=503, headers={"Retry-After": "10"},
                         content={"detail": "Many customers are chatting right now. Please try again in 10 seconds."})
+
+
+@app.get("/", include_in_schema=False)
+def chat_page():
+    return FileResponse(Path(__file__).parent / "chat.html")
 
 
 @app.get("/health")

@@ -46,3 +46,15 @@ CREATE TABLE IF NOT EXISTS cases (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (order_id, kind)
 );
+
+-- One row for each chat request. It has no customer text, only what happened and how long it took.
+CREATE TABLE IF NOT EXISTS chat_log (
+    id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    customer_id  BIGINT NOT NULL REFERENCES customers(id),
+    outcome      TEXT NOT NULL,
+    tool         TEXT,
+    model_ms     INTEGER,               -- waiting in line + the model's reply. Empty if the model gave no reply
+    total_ms     INTEGER NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS chat_log_created_at ON chat_log (created_at);

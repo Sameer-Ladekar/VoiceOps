@@ -2,14 +2,15 @@
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from voiceops.agent import ModelDown, answer
+from voiceops.agent import ModelBusy, ModelDown, answer
 from voiceops.auth import Customer, get_staff, log_in
 from voiceops.db import create_tables, pool
 from voiceops.limits import limit_chat, limit_login
+from voiceops.monitor import get_stats
 from voiceops.store import StoreError, close_case, list_cases
 from voiceops.tools import run_tool
 
@@ -33,6 +34,12 @@ def store_error(request: Request, error: StoreError):
 @app.exception_handler(ModelDown)
 def model_down(request: Request, error: ModelDown):
     return JSONResponse(status_code=503, content={"detail": "The assistant is not available right now. Please try again soon."})
+
+
+@app.exception_handler(ModelBusy)
+def model_busy(request: Request, error: ModelBusy):
+    return JSONResponse(status_code=503, headers={"Retry-After": "10"},
+                        content={"detail": "Many customers are chatting right now. Please try again in 10 seconds."})
 
 
 @app.get("/health")
@@ -80,3 +87,8 @@ def open_cases():
 @app.post("/staff/cases/{case_id}/close", dependencies=[Depends(get_staff)])
 def close(case_id: int):
     return close_case(case_id)
+
+
+@app.get("/staff/stats", dependencies=[Depends(get_staff)])
+def stats(hours: Annotated[int, Query(ge=1, le=24 * 30)] = 24):
+    return get_stats(hours)

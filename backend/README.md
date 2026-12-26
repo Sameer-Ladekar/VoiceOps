@@ -10,7 +10,8 @@ A small practice store: customers, orders, refunds and subscription bills. The A
 | `agent.py` | Sends the chat to the fine-tuned model, checks its choice and runs the tool |
 | `auth.py` | Login: password check, signed tokens, and who is staff |
 | `limits.py` | Request limits, counted in Redis |
-| `api.py` | The web API: `/login`, `/chat`, `/tools/{name}` and `/staff/cases` |
+| `monitor.py` | Records the outcome and time of every chat, and adds them up for the staff |
+| `api.py` | The web API: `/login`, `/chat`, `/tools/{name}`, `/staff/cases` and `/staff/stats` |
 | `db.py`, `settings.py` | Database connection and settings |
 | `seed.py` | Adds made-up customers and orders |
 
@@ -32,6 +33,25 @@ A small practice store: customers, orders, refunds and subscription bills. The A
 - 20 chat messages a minute for one customer, and 5 login tries a minute for one username from one address. After that the answer is `429` and says how long to wait.
 - The count is in Redis, so it stays right when several copies of the API run at once.
 - If Redis is down, the store keeps working without limits and writes a warning to the log.
+
+## When many customers chat at once
+
+- The model works on 4 chats at a time, and 16 more may wait for up to 10 seconds. Anyone after that gets a quick `503` that says to try again in 10 seconds.
+- This line is counted inside one copy of the API, not in Redis.
+
+## Monitoring
+
+`GET /staff/stats?hours=24` (staff only) shows the number of chats, the median and p95 times, the tools used and the outcomes:
+
+| Outcome | Meaning |
+|---|---|
+| `done`, `ask`, `refuse` | The agent did that |
+| `failed` | The store's rules said no |
+| `made_up_detail` | The model used a detail that the customer never typed, so the call was stopped |
+| `unreadable` | The model's reply did not follow the format |
+| `busy`, `model_down`, `error` | The customer got no answer |
+
+The log never holds what the customer wrote.
 
 ## Why an order can't be refunded twice
 

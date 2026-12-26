@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     model_url: str = "http://localhost:8080/v1"     # any server with the OpenAI chat format, such as vLLM or llama.cpp
     model_name: str = "voiceops"
     model_timeout: float = 30       # seconds to wait for one reply
+    model_slots: int = 4            # chats the model works on at the same time
+    model_line: int = 16            # chats that may wait for a free slot
+    model_line_seconds: float = 10  # longest wait in that line
 
 
 settings = Settings()

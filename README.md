@@ -63,6 +63,20 @@ This is a trade, not a pure gain: it uses tools more often when it should, and a
 - The store chats use the same 8 tools as the training data, so that set is the easier one.
 - Training examples offered 1 to 4 tools, but the real store offers all 8. With all 8 offered (100 store chats where the answer is call or ask), it picks the right action in 92%, makes 4% wrong calls, and gets the tool and every detail exactly right in 80%.
 - It sometimes calls a tool with an empty detail, such as `"email": null`. The backend blocks this.
+- When one request is finished and the customer starts another in the same chat, it can ask for the wrong details. The training chats stop at the first decision, so it never saw this.
+
+### The small version
+
+`notebooks/05_make_small.ipynb` stores each number of the final model in about 4 bits, so it runs on a laptop. Both versions answered the same 150 practice store chats:
+
+| | 16-bit | 4-bit |
+|---|---|---|
+| File size | 3.09 GB | 0.99 GB |
+| Accuracy | 96.7% | 92.7% |
+| Wrong calls (lower is better) | 1.0% | 1.0% |
+| Correct calls | 94.0% | 90.0% |
+| Tool and every detail exactly right | 90.0% | 84.0% |
+| Seconds per reply on Kaggle's CPU | 15.9 | 10.6 |
 
 A separate test set stays locked until the end.
 
@@ -97,7 +111,7 @@ python prepare_training_data_v2.py
 - [x] Waiting line and monitoring
 - [ ] Serve the model on a GPU, make it smaller, and load test it
 - [x] Simple chat page
-- [ ] Voice
+- [x] Voice: speak, check the text, hear the answer
 
 ## Data and licences
 

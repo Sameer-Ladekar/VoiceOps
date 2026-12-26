@@ -14,6 +14,7 @@ from voiceops.limits import limit_chat, limit_login
 from voiceops.monitor import get_stats
 from voiceops.store import StoreError, close_case, list_cases
 from voiceops.tools import run_tool
+from voiceops.voice import read_recording, write_down
 
 
 @asynccontextmanager
@@ -83,6 +84,11 @@ class Chat(BaseModel):
 @app.post("/chat", dependencies=[Depends(limit_chat)])
 def chat(chat: Chat, customer: Customer):
     return answer(customer["id"], [message.model_dump() for message in chat.messages])
+
+
+@app.post("/voice", dependencies=[Depends(limit_chat)])
+def voice(recording: Annotated[bytes, Depends(read_recording)]):
+    return {"text": write_down(recording)}
 
 
 @app.get("/staff/cases", dependencies=[Depends(get_staff)])

@@ -22,5 +22,7 @@ class Settings(BaseSettings):
     model_line: int = 16            # chats that may wait for a free slot
     model_line_seconds: float = 10  # longest wait in that line
 
+    voice_model: str = "base.en"    # the Whisper model that writes down what a customer says
+
 
 settings = Settings()

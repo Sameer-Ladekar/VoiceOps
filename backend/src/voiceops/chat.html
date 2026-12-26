@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VoiceOps store support</title>
 <style>
-  :root {
+  :root { color-scheme: light dark;
     --page: #f3f5f1; --card: #ffffff; --text: #1d2a24; --quiet: #5d6b63; --line: #d5dcd4;
     --main: #1f5c45; --on-main: #ffffff; --done: #1f6b46; --stopped: #9a4a12;
   }
@@ -45,7 +45,9 @@
   .what.failed { color: var(--stopped); }
   #examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   #examples button { font-size: 14px; padding: 7px 12px; text-align: left; }
-  #send { display: flex; gap: 8px; padding: 12px 16px 18px; border-top: 1px solid var(--line); }
+  #send { display: flex; gap: 8px; padding: 12px 16px 6px; border-top: 1px solid var(--line); }
+  #hint { min-height: 21px; margin: 0 16px 12px; }
+  #speak.recording { border-color: var(--stopped); color: var(--stopped); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -78,8 +80,10 @@
   </section>
   <form id="send">
     <input name="text" aria-label="Your message" placeholder="Write a message" autocomplete="off" required maxlength="2000">
+    <button type="button" id="speak">Speak</button>
     <button class="main">Send</button>
   </form>
+  <p class="quiet" id="hint" role="status"></p>
 </main>
 
 <script>
@@ -97,12 +101,13 @@ let messages = [];      // the whole chat. The model has no memory, so we send i
 let chatNumber = 0;     // so a late reply can't land in a newer chat
 
 async function post(path, body) {
+  const isRecording = body instanceof Blob;
   let response;
   try {
     response = await fetch(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
-      body: JSON.stringify(body),
+      headers: { "Content-Type": isRecording ? "audio/webm" : "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
+      body: isRecording ? body : JSON.stringify(body),
     });
   } catch {
     throw new Error("Can't reach the store. Check that the server is running, then try again.");
@@ -151,11 +156,12 @@ function startChat() {
   document.querySelectorAll(".message").forEach((message) => message.remove());
   find("#start").hidden = false;
   setWaiting(false);
+  stopVoice();
 }
 find("#new").addEventListener("click", startChat);
 
 function setWaiting(waiting) {
-  find("#send button").disabled = waiting;
+  document.querySelectorAll("#send button").forEach((button) => { button.disabled = waiting; });
   document.querySelectorAll("#examples button").forEach((button) => { button.disabled = waiting; });
   if (!waiting) find("#send input").focus();
 }
@@ -177,7 +183,7 @@ function describe(reply) {
   return reply.action === "refuse" ? "Nothing was changed" : "Needs an answer from you";
 }
 
-async function send(text) {
+async function send(text, readAloud = false) {
   const thisChat = chatNumber;
   const question = showMessage("user", text);
   const reply = showMessage("assistant", "Thinking...");
@@ -193,6 +199,7 @@ async function send(text) {
     what.textContent = describe(data);
     reply.append(what);
     reply.scrollIntoView({ block: "end" });
+    if (readAloud) speechSynthesis.speak(new SpeechSynthesisUtterance(data.message));
   } catch (error) {
     if (thisChat !== chatNumber) return;
     // The message was not answered, so put it back in the box to send again
@@ -207,10 +214,118 @@ find("#send").addEventListener("submit", (event) => {
   event.preventDefault();
   const input = event.target.text;
   const text = input.value.trim();
-  if (!text || find("#send button").disabled) return;
+  if (!text || find("#send .main").disabled) return;
   input.value = "";
-  send(text);
+  const readAloud = spoken;
+  stopVoice();
+  send(text, readAloud);
 });
+
+// ---------- Voice ----------
+// Speak, check the text, then send. A wrong letter in an email matters, so nothing is sent by itself.
+
+const MAX_SECONDS = 30;
+let recorder = null;
+let spoken = false;     // the message came from the microphone, so read the answer aloud
+
+function stopVoice() {
+  if (recorder) {
+    recorder.onstop = null;     // throw this recording away
+    endRecording();
+  }
+  spoken = false;
+  speechSynthesis.cancel();
+  find("#hint").textContent = "";
+}
+
+function endRecording() {
+  clearTimeout(recorder.timer);
+  recorder.watch.stop();
+  if (recorder.state === "recording") recorder.stop();
+  recorder.stream.getTracks().forEach((track) => track.stop());     // turns the microphone off
+  recorder = null;
+  find("#speak").textContent = "Speak";
+  find("#speak").classList.remove("recording");
+}
+
+async function startRecording() {
+  stopVoice();
+  const thisChat = chatNumber;
+  let stream;
+  find("#speak").disabled = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    find("#hint").textContent = "Can't use the microphone. Allow it in the browser, or type instead.";
+    return;
+  } finally {
+    find("#speak").disabled = false;
+  }
+  if (thisChat !== chatNumber) {
+    stream.getTracks().forEach((track) => track.stop());
+    return;
+  }
+  const parts = [];
+  recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = (event) => parts.push(event.data);
+  const watch = watchVolume(stream);
+  recorder.watch = watch;
+  recorder.onstop = () => writeDown(new Blob(parts), thisChat, watch);
+  recorder.start();
+  recorder.timer = setTimeout(endRecording, MAX_SECONDS * 1000);
+  find("#speak").textContent = "Stop";
+  find("#speak").classList.add("recording");
+}
+
+// Show how loud the voice is, so a wrong or silent microphone is easy to notice
+function watchVolume(stream) {
+  const microphone = stream.getAudioTracks()[0].label || "your microphone";
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  context.createMediaStreamSource(stream).connect(analyser);
+  const wave = new Float32Array(analyser.fftSize);
+  let loudest = 0;
+  const timer = setInterval(() => {
+    analyser.getFloatTimeDomainData(wave);
+    const volume = Math.max(...wave.map(Math.abs));
+    loudest = Math.max(loudest, volume);
+    const bars = Math.min(10, Math.ceil(Math.sqrt(volume) * 12));
+    find("#hint").textContent = `Listening with ${microphone}  ${"▮".repeat(bars)}${"▯".repeat(10 - bars)}`;
+  }, 100);
+  return {
+    microphone,
+    wasSilent: () => loudest < 0.002,
+    stop: () => { clearInterval(timer); context.close(); },
+  };
+}
+
+async function writeDown(recording, thisChat, watch) {
+  if (watch.wasSilent()) {
+    find("#hint").textContent = `No sound came from ${watch.microphone}. Choose another microphone in the browser's site settings.`;
+    return;
+  }
+  setWaiting(true);
+  find("#hint").textContent = "Writing down what you said...";
+  let hint;
+  try {
+    const { text } = await post("/voice", recording);
+    if (thisChat !== chatNumber) return;
+    if (text) {
+      const input = find("#send input");
+      input.value = `${input.value} ${text}`.trim().slice(0, 2000);
+      spoken = true;
+    }
+    hint = text ? "Check the text, fix it if needed, then press Send." : "I didn't hear any words. Please try again.";
+  } catch (error) {
+    if (thisChat !== chatNumber) return;
+    hint = error.message;
+  }
+  find("#hint").textContent = hint;
+  setWaiting(false);
+}
+
+find("#speak").addEventListener("click", () => (recorder ? endRecording() : startRecording()));
+if (!navigator.mediaDevices || !window.MediaRecorder) find("#speak").hidden = true;
 
 for (const example of EXAMPLES) {
   const button = document.createElement("button");

@@ -12,7 +12,8 @@ A small practice store: customers, orders, refunds and subscription bills. The A
 | `limits.py` | Request limits, counted in Redis |
 | `monitor.py` | Records the outcome and time of every chat, and adds them up for the staff |
 | `api.py` | The web API: `/login`, `/chat`, `/tools/{name}`, `/staff/cases` and `/staff/stats` |
-| `chat.html` | The chat page: log in and talk to the agent |
+| `voice.py` | Turns a voice recording into text with Whisper |
+| `chat.html` | The chat page: log in, then type or speak to the agent |
 | `db.py`, `settings.py` | Database connection and settings |
 | `seed.py` | Adds made-up customers and orders |
 
@@ -39,6 +40,13 @@ A small practice store: customers, orders, refunds and subscription bills. The A
 
 - The model works on 4 chats at a time, and 16 more may wait for up to 10 seconds. Anyone after that gets a quick `503` that says to try again in 10 seconds.
 - This line is counted inside one copy of the API, not in Redis.
+
+## Voice
+
+- Press **Speak**, talk, and press **Stop**. `faster-whisper` writes it down on the store's own machine, so the recording is not sent to another company.
+- The text goes into the message box, and the customer checks it before sending. One wrong letter in an email would stop a refund, and spelled names and emails are what the voice model gets wrong most.
+- When the message was spoken, the browser also reads the answer aloud. Which voice it uses depends on the browser.
+- Voice is optional: `uv sync --extra voice`. The first recording downloads the voice model (about 145 MB). To use a copy on your disk, put its folder in `VOICE_MODEL`.
 
 ## Monitoring
 

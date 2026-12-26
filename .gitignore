@@ -5,6 +5,7 @@
 
 # Trained model files are too big for git
 adapter/
+backend/models/
 *.gguf
 
 # Python

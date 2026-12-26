@@ -1,0 +1,80 @@
+"""The web API of the store."""
+from contextlib import asynccontextmanager
+from typing import Annotated, Any, Literal
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from voiceops.agent import ModelDown, answer
+from voiceops.auth import Customer, get_staff, log_in
+from voiceops.db import create_tables, pool
+from voiceops.store import StoreError, close_case, list_cases
+from voiceops.tools import run_tool
+
+
+@asynccontextmanager
+async def lifespan(app):
+    pool.open()
+    create_tables()
+    yield
+    pool.close()
+
+
+app = FastAPI(title="VoiceOps store", lifespan=lifespan)
+
+
+@app.exception_handler(StoreError)
+def store_error(request: Request, error: StoreError):
+    return JSONResponse(status_code=error.status_code, content={"detail": str(error)})
+
+
+@app.exception_handler(ModelDown)
+def model_down(request: Request, error: ModelDown):
+    return JSONResponse(status_code=503, content={"detail": "The assistant is not available right now. Please try again soon."})
+
+
+@app.get("/health")
+def health():
+    with pool.connection() as conn:
+        conn.execute("SELECT 1")
+    return {"status": "ok"}
+
+
+class Login(BaseModel):
+    username: Annotated[str, Field(min_length=1, max_length=200)]
+    password: Annotated[str, Field(min_length=1, max_length=200)]
+
+
+@app.post("/login")
+def login(details: Login):
+    return {"token": log_in(details.username, details.password)}
+
+
+@app.post("/tools/{name}")
+def use_tool(name: str, arguments: dict[str, Any], customer: Customer):
+    return run_tool(customer["id"], name, arguments)
+
+
+class Message(BaseModel):
+    role: Literal["user", "assistant"]
+    content: Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class Chat(BaseModel):
+    messages: Annotated[list[Message], Field(min_length=1, max_length=30)]
+
+
+@app.post("/chat")
+def chat(chat: Chat, customer: Customer):
+    return answer(customer["id"], [message.model_dump() for message in chat.messages])
+
+
+@app.get("/staff/cases", dependencies=[Depends(get_staff)])
+def open_cases():
+    return list_cases()
+
+
+@app.post("/staff/cases/{case_id}/close", dependencies=[Depends(get_staff)])
+def close(case_id: int):
+    return close_case(case_id)

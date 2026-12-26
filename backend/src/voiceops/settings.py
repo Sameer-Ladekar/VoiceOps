@@ -1,0 +1,20 @@
+"""Settings come from the .env file, so no password is ever written in the code."""
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    database_url: str
+    auth_secret: str = Field(min_length=32)     # signs the login tokens
+    login_hours: int = 12
+    return_days: int = 30       # a customer can return an item for this many days after delivery
+    extension_days: int = 7     # extra days to pay a subscription bill
+
+    model_url: str = "http://localhost:8080/v1"     # any server with the OpenAI chat format, such as vLLM or llama.cpp
+    model_name: str = "voiceops"
+    model_timeout: float = 30       # seconds to wait for one reply
+
+
+settings = Settings()

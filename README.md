@@ -2,7 +2,7 @@
 
 A small language model, fine-tuned to decide when a customer support agent should **act**, **ask a question** or **say no**.
 
-**Status: in progress.** The model is trained and scored on the practice sets, and the store backend works. The final test on locked questions comes next.
+**On 189 store chats it had never seen, the fine-tuned 1.5B model chose the right action 95.8% of the time. A 7B model with careful instructions and three examples reached 59.3%.**
 
 ## The problem
 
@@ -18,9 +18,60 @@ The model must choose one action:
 | `ask` | A tool fits but a detail is missing |
 | `refuse` | No tool can do what the customer wants |
 
-## Results so far
+## Final test
 
-Practice sets, never used for training.
+These questions were locked away during the whole project. The final model was chosen first, and nothing was trained or changed after seeing these scores. The ranges in brackets are 95% ranges.
+
+**Store chats (189)**
+
+| | Untrained 1.5B | 7B, same instructions | 7B, careful instructions + 3 examples | Fine-tuned 1.5B |
+|---|---|---|---|---|
+| Right action | 23.8% (18 to 30) | 26.5% (21 to 33) | 59.3% (52 to 66) | **95.8% (93 to 98)** |
+| Wrong calls (lower is better) | 43.7% | 32.5% | 39.7% | **1.6% (0 to 4)** |
+| Correct calls (higher is better) | 55.6% | 58.7% | **98.4%** | 96.8% |
+| Tool and every detail exactly right | 49.2% | 52.4% | 88.9% | **92.1%** |
+| Replies that broke the format | 82 | 85 | 1 | 0 |
+
+**General questions with many kinds of tools (1,500)**
+
+| | Untrained 1.5B | 7B, same instructions | 7B, careful instructions + 3 examples | Fine-tuned 1.5B |
+|---|---|---|---|---|
+| Right action | 37.9% (36 to 39) | 49.1% (47 to 51) | 55.7% (54 to 57) | **64.5% (62 to 67)** |
+| Wrong calls (lower is better) | 75.3% | 54.9% | 59.4% | **16.1%** |
+| Correct calls (higher is better) | 87.0% | 87.2% | **96.6%** | 64.8% |
+| Replies that broke the format | 143 | 131 | 22 | 0 |
+
+How to read this fairly:
+
+- The careful 7B ran out of GPU memory on the 12 longest general questions. They were answered afterwards, one at a time, with the same model and prompt.
+- The careful 7B is the fair rival. With the same instructions as ours, both untrained models often answered store customers in plain text, which counts as wrong here.
+- The store chats use the same 8 tools and the same kind of data as the training set. That is the job this model is made for, but it is also a home advantage.
+- On general questions, the fine-tuned model misses about 1 in 3 cases where it should use a tool. The other models use tools more, but often when they shouldn't.
+
+## Serving on a GPU
+
+The full 16-bit model on **one free T4 GPU**, served with [vLLM](https://github.com/vllm-project/vllm). Every simulated customer sends a store chat with all 8 tools, waits for the reply and sends the next one. No chat is sent twice.
+
+| Customers at once | Chats per second | Median wait | 95 of 100 wait less than | Chats per second without the prefix cache |
+|---|---|---|---|---|
+| 1, plain `transformers` | 0.59 | 1.6 s | 2.4 s | - |
+| 1 | 1.26 | 0.8 s | 1.1 s | 0.94 |
+| 4 | 3.73 | 0.9 s | 1.7 s | 1.89 |
+| 16 | 6.56 | 2.3 s | 3.5 s | 2.43 |
+| 32 | 7.52 | 3.7 s | 6.3 s | 2.56 |
+| 64 | 8.74 | 6.4 s | 11.7 s | 2.67 |
+| 128 | **9.18** | 12.2 s | 22.2 s | 2.68 |
+
+- **15 times more chats** than answering one at a time (9.18 against 0.59 per second), and none of the 2,360 requests failed.
+- **The prefix cache gives 3.4 times more** at 128 customers. Every chat starts with the same rules and tools, so vLLM reads that part once.
+- **After about 16 customers, more of them mostly means longer waits.** Going from 16 to 128 brings 40% more chats per second, but the median wait grows from 2.3 to 12.2 seconds. So about 16 chats at once is a sensible limit for this GPU.
+- The model stayed the same: 96.7% on the 150 practice store chats, as before.
+
+The test program ran on the same machine as the model, so internet delay is not included. Replies are short. Another GPU or longer replies would change these numbers.
+
+## Practice results
+
+Practice sets, never used for training. They were used to choose the final model.
 
 **Store chats (150)**
 
@@ -78,8 +129,6 @@ This is a trade, not a pure gain: it uses tools more often when it should, and a
 | Tool and every detail exactly right | 90.0% | 84.0% |
 | Seconds per reply on Kaggle's CPU | 15.9 | 10.6 |
 
-A separate test set stays locked until the end.
-
 ## Architecture
 
 ```mermaid
@@ -130,10 +179,10 @@ python prepare_training_data_v2.py
 
 - [x] Fine-tune, and compare with simpler options
 - [x] Store backend with login (FastAPI, Postgres)
-- [ ] Final test on the locked questions, with a larger model for comparison
+- [x] Final test on the locked questions, with a larger model for comparison
 - [x] Request limits (Redis)
 - [x] Waiting line and monitoring
-- [ ] Serve the model on a GPU, make it smaller, and load test it
+- [x] Serve the model on a GPU, make it smaller, and load test it
 - [x] Background jobs that pay the refunds
 - [x] Simple chat page
 - [x] Voice: speak, check the text, hear the answer
